@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebInspector — Анализатор сайтов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0a0e14;
+    --surface: #121822;
+    --surface-alt: #171f2b;
+    --surface-hover: #1c2532;
+    --border: #232e3d;
+    --border-bright: #33465c;
+    --text: #e8edf4;
+    --text-dim: #8a97a8;
+    --text-faint: #566173;
+    --accent: #4fd1c5;
+    --accent-dim: #2a5a55;
+    --amber: #f5a623;
+    --amber-dim: #4a3a18;
+    --red: #ff5c5c;
+    --red-dim: #4a2222;
+    --blue: #5b8def;
+    --blue-dim: #1f3358;
+    --radius: 10px;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  [data-theme="light"]{
+    --bg: #f2f4f7;
+    --surface: #ffffff;
+    --surface-alt: #f8f9fb;
+    --surface-hover: #eef1f5;
+    --border: #dde2e9;
+    --border-bright: #c3cbd6;
+    --text: #141a24;
+    --text-dim: #5c6779;
+    --text-faint: #939eb0;
+    --accent-dim: #d3f2ee;
+    --amber-dim: #fdecd0;
+    --red-dim: #fcdede;
+    --blue-dim: #dde8fd;
+  }
+
+  *{ box-sizing: border-box; margin:0; padding:0; }
+  html{ scroll-behavior: smooth; }
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    transition: background .3s ease, color .3s ease;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 42px 42px;
+    background-attachment: fixed;
+    background-position: center;
+  }
+  [data-theme="light"] body{ opacity: 1; }
+  body::before{
+    content:"";
+    position: fixed; inset:0;
+    background: radial-gradient(ellipse 900px 500px at 50% -5%, var(--accent-dim), transparent 70%);
+    opacity: .35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap{ position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 28px 0 22px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand-mark{
+    width:38px; height:38px; position:relative; flex-shrink:0;
+  }
+  .brand-mark svg{ width:100%; height:100%; display:block; }
+  .brand-name{ font-family: var(--font-display); font-weight:700; font-size: 19px; letter-spacing: -.01em; }
+  .brand-name span{ color: var(--accent); }
+  .brand-tag{ font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); margin-top: 1px; letter-spacing: .04em; }
+
+  .header-actions{ display:flex; align-items:center; gap:10px; }
+  .icon-btn{
+    width: 38px; height: 38px; border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-dim);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; transition: all .18s ease;
+  }
+  .icon-btn:hover{ border-color: var(--border-bright); color: var(--text); background: var(--surface-hover); }
+  .icon-btn svg{ width:18px; height:18px; }
+
+  /* ---------- Hero / scan input ---------- */
+  .hero{ text-align:center; padding: 10px 0 44px; }
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--accent);
+    border: 1px solid var(--accent-dim); background: var(--accent-dim);
+    padding: 5px 12px; border-radius: 100px; margin-bottom: 20px;
+  }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse-dot 2s infinite; }
+  @keyframes pulse-dot{ 0%,100%{ opacity:1; } 50%{ opacity:.3; } }
+
+  h1.title{
+    font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(28px, 4.5vw, 46px);
+    line-height: 1.12; letter-spacing: -.02em;
+    margin-bottom: 14px;
+  }
+  h1.title em{ font-style: normal; color: var(--accent); }
+  .subtitle{ color: var(--text-dim); font-size: 16px; max-width: 520px; margin: 0 auto 34px; line-height:1.55; }
+
+  .scan-frame{
+    position: relative; max-width: 640px; margin: 0 auto;
+    padding: 22px;
+  }
+  .scan-frame .corner{ position:absolute; width:18px; height:18px; border: 2px solid var(--accent); opacity:.85; }
+  .scan-frame .corner.tl{ top:0; left:0; border-right:none; border-bottom:none; }
+  .scan-frame .corner.tr{ top:0; right:0; border-left:none; border-bottom:none; }
+  .scan-frame .corner.bl{ bottom:0; left:0; border-right:none; border-top:none; }
+  .scan-frame .corner.br{ bottom:0; right:0; border-left:none; border-top:none; }
+
+  .input-row{
+    display:flex; gap: 10px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 6px; position: relative; overflow: hidden;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .input-row.focused{ border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+  .input-row.scanning::after{
+    content:""; position:absolute; left:0; right:0; top:0; height:2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan-sweep 1.1s linear infinite;
+  }
+  @keyframes scan-sweep{ 0%{ transform: translateY(0); } 100%{ transform: translateY(52px); } }
+
+  #urlInput{
+    flex:1; background: transparent; border:none; outline:none;
+    color: var(--text); font-family: var(--font-mono); font-size: 14.5px;
+    padding: 12px 14px;
+  }
+  #urlInput::placeholder{ color: var(--text-faint); }
+
+  .btn-primary{
+    font-family: var(--font-display); font-weight:600; font-size: 14.5px;
+    background: var(--accent); color: #04211d; border:none;
+    border-radius: 6px; padding: 0 22px; cursor:pointer;
+    display:flex; align-items:center; gap:8px;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    white-space: nowrap;
+  }
+  .btn-primary:hover{ transform: translateY(-1px); box-shadow: 0 6px 18px -6px var(--accent); }
+  .btn-primary:active{ transform: translateY(0); }
+  .btn-primary:disabled{ opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
+  .btn-primary .spinner{ width:14px; height:14px; border-radius:50%; border: 2px solid rgba(4,33,29,.3); border-top-color:#04211d; animation: spin .7s linear infinite; display:none; }
+  .btn-primary.loading .spinner{ display:inline-block; }
+  .btn-primary.loading .btn-label{ display:none; }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+
+  .error-msg{
+    max-width: 640px; margin: 14px auto 0; padding: 12px 16px;
+    background: var(--red-dim); border: 1px solid rgba(255,92,92,.35);
+    color: var(--red); border-radius: 8px; font-size: 13.5px;
+    display:none; align-items:flex-start; gap:9px; text-align:left; line-height:1.5;
+  }
+  .error-msg.show{ display:flex; animation: fade-in .25s ease; }
+  .error-msg svg{ width:16px; height:16px; flex-shrink:0; margin-top:1px; }
+
+  .hint-row{ display:flex; justify-content:center; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  .hint-chip{
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-faint);
+    border: 1px solid var(--border); padding: 5px 11px; border-radius: 100px;
+    cursor:pointer; transition: all .15s ease; background: var(--surface);
+  }
+  .hint-chip:hover{ color: var(--accent); border-color: var(--accent-dim); }
+
+  /* ---------- Layout: results + history ---------- */
+  .main-grid{ display:grid; grid-template-columns: 1fr 300px; gap: 26px; align-items:start; }
+  @media (max-width: 880px){ .main-grid{ grid-template-columns: 1fr; } }
+
+  .panel{ min-height: 40px; }
+
+  .welcome-panel{
+    border: 1px dashed var(--border-bright); border-radius: var(--radius);
+    padding: 48px 24px; text-align:center; color: var(--text-faint);
+    font-family: var(--font-mono); font-size: 13px; line-height: 1.7;
+  }
+  .welcome-panel .big-icon{ font-size:30px; margin-bottom:12px; display:block; opacity:.7; }
+
+  /* ---------- Stats bar ---------- */
+  .site-meta{ margin-bottom: 22px; }
+  .site-meta .url-line{ font-family: var(--font-mono); font-size: 13px; color: var(--accent); word-break: break-all; margin-bottom: 4px; }
+  .site-meta .page-title{ font-family: var(--font-display); font-size: 20px; font-weight:600; }
+
+  .stats-grid{
+    display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 26px;
+  }
+  @media (max-width: 700px){ .stats-grid{ grid-template-columns: repeat(2, 1fr); } }
+  .stat-chip{
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 13px 14px; opacity:0; transform: translateY(8px);
+    animation: card-in .4s ease forwards;
+  }
+  .stat-chip .stat-label{ font-family: var(--font-mono); font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .05em; margin-bottom:6px; }
+  .stat-chip .stat-value{ font-family: var(--font-display); font-size: 21px; font-weight:700; }
+  .stat-chip .stat-value.ok{ color: var(--accent); }
+  .stat-chip .stat-value.warn{ color: var(--amber); }
+  .stat-chip .stat-value.bad{ color: var(--red); }
+
+  /* ---------- Category groups & cards ---------- */
+  .category-group{ margin-bottom: 24px; }
+  .category-header{
+    display:flex; align-items:center; gap:9px; margin-bottom: 12px;
+    font-family: var(--font-display); font-weight:600; font-size: 14.5px;
+  }
+  .category-header .count{
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint);
+    border:1px solid var(--border); padding: 2px 8px; border-radius: 100px;
+  }
+  .category-header.errors{ color: var(--red); }
+  .category-header.warnings{ color: var(--amber); }
+  .category-header.success{ color: var(--accent); }
+
+  .cards{ display:flex; flex-direction:column; gap: 9px; }
+
+  .card{
+    background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border);
+    border-radius: 8px; padding: 14px 16px; cursor:pointer;
+    opacity:0; transform: translateY(10px);
+    animation: card-in .42s ease forwards;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .card:hover{ transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(0,0,0,.5); border-color: var(--border-bright); }
+  .card.errors{ border-left-color: var(--red); }
+  .card.warnings{ border-left-color: var(--amber); }
+  .card.success{ border-left-color: var(--accent); }
+
+  .card-top{ display:flex; align-items:flex-start; gap:11px; }
+  .card-icon{ font-size: 17px; line-height:1; flex-shrink:0; margin-top:1px; }
+  .card-title{ font-weight:600; font-size: 14.5px; flex:1; }
+  .card-chevron{ color: var(--text-faint); font-size:12px; transition: transform .2s ease; flex-shrink:0; margin-top:2px; }
+  .card.open .card-chevron{ transform: rotate(90deg); }
+  .card-detail{
+    max-height:0; overflow:hidden; opacity:0;
+    transition: max-height .28s ease, opacity .22s ease, margin .22s ease;
+    color: var(--text-dim); font-size: 13.5px; line-height:1.6;
+  }
+  .card.open .card-detail{ max-height: 200px; opacity:1; margin-top:10px; }
+
+  @keyframes card-in{ to{ opacity:1; transform: translateY(0); } }
+
+  /* ---------- History sidebar ---------- */
+  .history-panel{
+    background: var(--surface); border:1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; position: sticky; top: 20px;
+  }
+  .history-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px; }
+  .history-head h3{ font-family: var(--font-display); font-size: 14px; font-weight:600; }
+  .clear-link{ font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); background:none; border:none; cursor:pointer; }
+  .clear-link:hover{ color: var(--red); }
+
+  .history-list{ display:flex; flex-direction:column; gap:7px; max-height: 480px; overflow-y:auto; }
+  .history-empty{ font-size:12.5px; color: var(--text-faint); font-family: var(--font-mono); padding: 8px 2px; line-height:1.6; }
+
+  .history-item{
+    border:1px solid var(--border); border-radius:7px; padding: 10px 11px;
+    cursor:pointer; transition: all .15s ease; background: var(--surface-alt);
+  }
+  .history-item:hover{ border-color: var(--border-bright); background: var(--surface-hover); }
+  .history-item .h-url{ font-family: var(--font-mono); font-size: 12px; color: var(--text); word-break: break-all; margin-bottom:6px; }
+  .history-item .h-meta{ display:flex; align-items:center; justify-content:space-between; }
+  .history-item .h-time{ font-size: 10.5px; color: var(--text-faint); }
+  .h-badges{ display:flex; gap:5px; }
+  .h-badge{ font-family: var(--font-mono); font-size: 10px; padding:1px 5px; border-radius:4px; }
+  .h-badge.e{ background: var(--red-dim); color: var(--red); }
+  .h-badge.w{ background: var(--amber-dim); color: var(--amber); }
+  .h-badge.s{ background: var(--accent-dim); color: var(--accent); }
+
+  /* ---------- Report footer actions ---------- */
+  .report-actions{ display:flex; gap:9px; margin: 22px 0 6px; flex-wrap:wrap; }
+  .btn-ghost{
+    display:flex; align-items:center; gap:7px;
+    font-family: var(--font-mono); font-size: 12.5px; color: var(--text-dim);
+    background: var(--surface); border:1px solid var(--border); border-radius:7px;
+    padding: 8px 13px; cursor:pointer; transition: all .15s ease;
+  }
+  .btn-ghost:hover{ color: var(--text); border-color: var(--border-bright); background: var(--surface-hover); }
+  .btn-ghost svg{ width:14px; height:14px; }
+  .btn-ghost.copied{ color: var(--accent); border-color: var(--accent-dim); }
+
+  .fade-in{ animation: fade-in .3s ease; }
+  @keyframes fade-in{ from{ opacity:0; } to{ opacity:1; } }
+
+  footer{ text-align:center; padding: 40px 0 10px; color: var(--text-faint); font-family: var(--font-mono); font-size: 11.5px; }
+
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-track{ background: transparent; }
+  ::-webkit-scrollbar-thumb{ background: var(--border-bright); border-radius: 10px; }
+
+  @media print{
+    header, .hero, .history-panel, .report-actions, footer, .hint-row{ display:none !important; }
+    body{ background:#fff; color:#000; }
+    .card, .stat-chip{ break-inside: avoid; border-color:#ccc !important; box-shadow:none !important; }
+  }
+
+  @media (max-width: 480px){
+    .wrap{ padding: 0 14px 60px; }
+    .input-row{ flex-direction: column; }
+    .btn-primary{ padding: 12px; justify-content:center; }
+    header{ padding: 20px 0 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 38 38" fill="none">
+          <rect x="2" y="2" width="34" height="34" rx="8" stroke="var(--accent)" stroke-width="2"/>
+          <circle cx="16" cy="16" r="6" stroke="var(--accent)" stroke-width="2"/>
+          <line x1="20.5" y1="20.5" x2="27" y2="27" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Web<span>Inspector</span></div>
+        <div class="brand-tag">SITE AUDIT ENGINE</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="themeToggle" title="Сменить тему" aria-label="Сменить тему">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="eyebrow"><span class="dot"></span> АНАЛИЗ В РЕЖИМЕ РЕАЛЬНОГО ВРЕМЕНИ</div>
+    <h1 class="title">Просканируйте сайт <em>за секунды</em></h1>
+    <p class="subtitle">Вставьте адрес сайта — WebInspector проверит SEO, адаптивность, SSL и структуру страницы, и выдаст понятные рекомендации.</p>
+
+    <div class="scan-frame">
+      <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+      <div class="input-row" id="inputRow">
+        <input type="text" id="urlInput" placeholder="example.com или https://example.com" autocomplete="off" spellcheck="false">
+        <button class="btn-primary" id="analyzeBtn">
+          <span class="spinner"></span>
+          <span class="btn-label">Анализировать →</span>
+        </button>
+      </div>
+    </div>
+    <div class="error-msg" id="errorMsg">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span id="errorText"></span>
+    </div>
+    <div class="hint-row">
+      <span class="hint-chip" data-url="wikipedia.org">wikipedia.org</span>
+      <span class="hint-chip" data-url="example.com">example.com</span>
+      <span class="hint-chip" data-url="github.com">github.com</span>
+    </div>
+  </section>
+
+  <div class="main-grid">
+    <div class="panel" id="resultsPanel">
+      <div class="welcome-panel" id="welcomePanel">
+        <span class="big-icon">◎</span>
+        Введите URL выше, чтобы начать проверку.<br>Отчёт появится прямо здесь.
+      </div>
+    </div>
+
+    <aside class="history-panel">
+      <div class="history-head">
+        <h3>История проверок</h3>
+        <button class="clear-link" id="clearHistory">Очистить</button>
+      </div>
+      <div class="history-list" id="historyList">
+        <div class="history-empty">Пока пусто. Здесь будут появляться ваши проверки.</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>WebInspector · MVP · данные получены напрямую из HTML-кода страницы</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============ THEME ============ */
+  const root = document.documentElement;
+  const themeToggle = document.getElementById('themeToggle');
+  const themeIcon = document.getElementById('themeIcon');
+  const SUN = '<path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/>';
+  const MOON = '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
+  let theme = 'dark';
+  function applyTheme(t){
+    theme = t;
+    if(t === 'light'){ root.setAttribute('data-theme','light'); themeIcon.innerHTML = SUN; }
+    else { root.removeAttribute('data-theme'); themeIcon.innerHTML = MOON; }
+  }
+  themeToggle.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
+  applyTheme('dark');
+
+  /* ============ DOM refs ============ */
+  const urlInput = document.getElementById('urlInput');
+  const inputRow = document.getElementById('inputRow');
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const errorText = document.getElementById('errorText');
+  const resultsPanel = document.getElementById('resultsPanel');
+  const welcomePanel = document.getElementById('welcomePanel');
+  const historyList = document.getElementById('historyList');
+  const clearHistoryBtn = document.getElementById('clearHistory');
+
+  urlInput.addEventListener('focus', () => inputRow.classList.add('focused'));
+  urlInput.addEventListener('blur', () => inputRow.classList.remove('focused'));
+  urlInput.addEventListener('keydown', e => { if(e.key === 'Enter') runAnalysis(); });
+  analyzeBtn.addEventListener('click', runAnalysis);
+  document.querySelectorAll('.hint-chip').forEach(chip => {
+    chip.addEventListener('click', () => { urlInput.value = chip.dataset.url; runAnalysis(); });
+  });
+
+  /* ============ URL validation ============ */
+  function normalizeUrl(raw){
+    let v = (raw || '').trim();
+    if(!v) return null;
+    if(!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    try{
+      const u = new URL(v);
+      // require a dot in hostname (basic sanity check) and no spaces
+      if(!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) return null;
+      return u;
+    }catch(e){ return null; }
+  }
+
+  function showError(msg){
+    errorText.textContent = msg;
+    errorMsg.classList.add('show');
+  }
+  function hideError(){ errorMsg.classList.remove('show'); }
+
+  /* ============ Fetch via CORS proxies (with fallback) ============ */
+  const PROXIES = [
+    u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+    u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+    u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)
+  ];
+
+  function fetchWithTimeout(resource, ms){
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), ms);
+    return fetch(resource, { signal: controller.signal }).finally(() => clearTimeout(id));
+  }
+
+  async function fetchHtml(targetUrl){
+    let lastErr = null;
+    for(const buildProxy of PROXIES){
+      try{
+        const res = await fetchWithTimeout(buildProxy(targetUrl), 12000);
+        if(!res.ok) throw new Error('HTTP ' + res.status);
+        const html = await res.text();
+        if(!html || html.length < 20) throw new Error('Пустой ответ');
+        return html;
+      }catch(e){ lastErr = e; /* try next proxy */ }
+    }
+    throw lastErr || new Error('Не удалось получить содержимое сайта');
+  }
+
+  /* ============ Analysis ============ */
+  async function runAnalysis(){
+    hideError();
+    const parsed = normalizeUrl(urlInput.value);
+    if(!parsed){
+      showError('Введите корректный адрес сайта, например example.com или https://example.com');
+      return;
+    }
+
+    setLoading(true);
+    const t0 = performance.now();
+    try{
+      const html = await fetchHtml(parsed.href);
+      const t1 = performance.now();
+      const loadSeconds = ((t1 - t0) / 1000).toFixed(2);
+
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const metrics = extractMetrics(doc, parsed, loadSeconds, html.length);
+      const report = buildRecommendations(metrics);
+
+      renderReport(metrics, report);
+      saveHistoryEntry(parsed.href, metrics, report);
+      renderHistory();
+    }catch(err){
+      console.error(err);
+      showError('Не удалось загрузить сайт «' + parsed.hostname + '». Возможно, сайт блокирует внешние запросы (CORS), недоступен, или все прокси-сервисы сейчас перегружены. Попробуйте другой адрес или повторите попытку через минуту.');
+    }finally{
+      setLoading(false);
+    }
+  }
+
+  function setLoading(isLoading){
+    analyzeBtn.disabled = isLoading;
+    analyzeBtn.classList.toggle('loading', isLoading);
+    inputRow.classList.toggle('scanning', isLoading);
+  }
+
+  function extractMetrics(doc, parsedUrl, loadSeconds, byteLength){
+    const title = (doc.querySelector('title')?.textContent || '').trim();
+    const description = doc.querySelector('meta[name="description" i]')?.getAttribute('content')?.trim() || '';
+    const keywords = doc.querySelector('meta[name="keywords" i]')?.getAttribute('content')?.trim() || '';
+    const viewport = doc.querySelector('meta[name="viewport" i]');
+    const h1 = doc.querySelectorAll('h1').length;
+    const h2 = doc.querySelectorAll('h2').length;
+    const h3 = doc.querySelectorAll('h3').length;
+    const images = doc.querySelectorAll('img').length;
+    const imagesNoAlt = Array.from(doc.querySelectorAll('img')).filter(img => !img.getAttribute('alt')).length;
+    const links = doc.querySelectorAll('a').length;
+    const isHttps = parsedUrl.protocol === 'https:';
+    const hasCanonical = !!doc.querySelector('link[rel="canonical" i]');
+    const hasFavicon = !!doc.querySelector('link[rel*="icon" i]');
+    const lang = doc.documentElement.getAttribute('lang') || '';
+
+    return {
+      url: parsedUrl.href, hostname: parsedUrl.hostname,
+      title, description, keywords, hasViewport: !!viewport,
+      h1, h2, h3, totalHeadings: h1 + h2 + h3,
+      images, imagesNoAlt, links, isHttps, hasCanonical, hasFavicon, lang,
+      loadSeconds: parseFloat(loadSeconds), sizeKb: Math.round(byteLength / 1024)
+    };
+  }
+
+  function buildRecommendations(m){
+    const errors = [], warnings = [], success = [];
+
+    if(!m.title) errors.push({ title: 'Отсутствует <title>', detail: 'Тег title критически важен для SEO и отображается в результатах поиска и вкладке браузера. Добавьте короткое, точное название страницы (50–60 символов).' });
+    else if(m.title.length > 60) warnings.push({ title: 'Слишком длинный title', detail: `Текущая длина — ${m.title.length} символов. Поисковики обрезают заголовок примерно после 60 символов, сократите его.` });
+    else success.push({ title: 'Корректный title', detail: `Заголовок страницы задан и имеет подходящую длину (${m.title.length} симв.): «${m.title}».` });
+
+    if(!m.description) errors.push({ title: 'Отсутствует meta-description', detail: 'Добавьте <meta name="description"> — это описание показывается в сниппете поисковой выдачи и влияет на CTR.' });
+    else if(m.description.length > 160) warnings.push({ title: 'Длинное meta-description', detail: `Длина — ${m.description.length} символов, рекомендуется до 160, иначе текст обрежется в выдаче.` });
+    else success.push({ title: 'Meta-description на месте', detail: 'Описание страницы задано и укладывается в рекомендуемую длину.' });
+
+    if(!m.keywords) warnings.push({ title: 'Нет meta-keywords', detail: 'Современные поисковики почти не используют этот тег, но некоторые внутренние системы поиска всё ещё его читают.' });
+
+    if(m.h1 === 0) errors.push({ title: 'Отсутствует заголовок h1', detail: 'На странице должен быть ровно один h1 — он определяет главную тему контента для пользователей и поисковиков.' });
+    else if(m.h1 > 1) warnings.push({ title: `Несколько тегов h1 (${m.h1})`, detail: 'Рекомендуется использовать только один h1 на странице, остальные заголовки оформляйте как h2–h6.' });
+    else success.push({ title: 'Один h1 на странице', detail: 'Структура заголовков верхнего уровня в порядке.' });
+
+    if(m.totalHeadings < 3) warnings.push({ title: 'Мало заголовков структуры', detail: `Найдено всего ${m.totalHeadings} заголовков (h1–h3). Используйте больше подзаголовков — это улучшает читаемость и SEO.` });
+    else success.push({ title: 'Хорошая структура заголовков', detail: `Найдено ${m.totalHeadings} заголовков (h1: ${m.h1}, h2: ${m.h2}, h3: ${m.h3}) — контент хорошо структурирован.` });
+
+    if(m.links > 50) warnings.push({ title: `Слишком много ссылок (${m.links})`, detail: 'Большое количество ссылок на странице может размывать "вес" каждой из них и затруднять навигацию. Проверьте, все ли ссылки нужны.' });
+    else success.push({ title: 'Разумное количество ссылок', detail: `На странице ${m.links} ссылок — в пределах нормы.` });
+
+    if(m.images > 0 && m.imagesNoAlt > 0) warnings.push({ title: `${m.imagesNoAlt} изображений без alt`, detail: 'Атрибут alt важен для доступности (screen-readers) и SEO-индексации изображений. Добавьте его каждому img.' });
+    else if(m.images > 0) success.push({ title: 'У всех изображений есть alt', detail: 'Хорошо для доступности и индексации картинок поисковиками.' });
+
+    if(!m.isHttps) errors.push({ title: 'Нет SSL-сертификата', detail: 'Сайт открывается по HTTP. Перейдите на HTTPS — это влияет на доверие пользователей, безопасность данных и позиции в поиске.' });
+    else success.push({ title: 'Есть SSL-сертификат', detail: 'Сайт работает по защищённому протоколу HTTPS.' });
+
+    if(!m.hasViewport) errors.push({ title: 'Нет мета-тега viewport', detail: 'Добавьте <meta name="viewport" content="width=device-width, initial-scale=1">, иначе сайт будет некорректно отображаться на мобильных устройствах.' });
+    else success.push({ title: 'Есть адаптивность (viewport)', detail: 'Мета-тег viewport настроен — сайт готов к мобильным экранам.' });
+
+    if(!m.hasFavicon) warnings.push({ title: 'Нет favicon', detail: 'Иконка сайта помогает узнаваемости во вкладках браузера и закладках. Добавьте <link rel="icon">.' });
+    if(!m.hasCanonical) warnings.push({ title: 'Нет canonical-ссылки', detail: 'Тег <link rel="canonical"> помогает избежать проблем с дублированным контентом при индексации.' });
+    if(!m.lang) warnings.push({ title: 'Не указан язык страницы', detail: 'Атрибут lang у <html> помогает поисковикам и screen-readers определить язык контента.' });
+
+    if(m.loadSeconds < 1) success.push({ title: 'Быстрая загрузка', detail: `Время получения HTML — ~${m.loadSeconds}с (через прокси). Отличный результат.` });
+    else if(m.loadSeconds < 2.5) warnings.push({ title: 'Средняя скорость загрузки', detail: `Ответ получен за ~${m.loadSeconds}с. Есть куда расти — оптимизируйте сервер и размер HTML.` });
+    else warnings.push({ title: 'Медленная загрузка', detail: `Ответ занял ~${m.loadSeconds}с. Проверьте хостинг и кэширование.` });
+
+    return { errors, warnings, success };
+  }
+
+  /* ============ Rendering (DOM methods only — no innerHTML for data) ============ */
+  function el(tag, cls, text){
+    const e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function renderReport(m, report){
+    resultsPanel.innerHTML = '';
+    resultsPanel.classList.add('fade-in');
+
+    // site meta
+    const meta = el('div', 'site-meta');
+    meta.appendChild(el('div', 'url-line', m.url));
+    meta.appendChild(el('div', 'page-title', m.title || '(без названия)'));
+    resultsPanel.appendChild(meta);
+
+    // stats
+    const statsGrid = el('div', 'stats-grid');
+    const stats = [
+      ['h1', m.h1, m.h1 === 1 ? 'ok' : 'bad'],
+      ['h2 / h3', m.h2 + ' / ' + m.h3, 'ok'],
+      ['Изображений', m.images, 'ok'],
+      ['Ссылок', m.links, m.links > 50 ? 'warn' : 'ok'],
+      ['SSL', m.isHttps ? 'Да' : 'Нет', m.isHttps ? 'ok' : 'bad'],
+      ['Адаптивность', m.hasViewport ? 'Да' : 'Нет', m.hasViewport ? 'ok' : 'bad'],
+      ['Загрузка', '~' + m.loadSeconds + 'с', m.loadSeconds < 1.5 ? 'ok' : 'warn'],
+      ['Размер HTML', '~' + m.sizeKb + ' КБ', 'ok'],
+    ];
+    stats.forEach(([label, value, kind], i) => {
+      const chip = el('div', 'stat-chip');
+      chip.style.animationDelay = (i * 0.04) + 's';
+      chip.appendChild(el('div', 'stat-label', label));
+      chip.appendChild(el('div', 'stat-value ' + kind, String(value)));
+      statsGrid.appendChild(chip);
+    });
+    resultsPanel.appendChild(statsGrid);
+
+    // category groups
+    appendCategory('errors', '❌', 'Ошибки', report.errors);
+    appendCategory('warnings', '⚠️', 'Предупреждения', report.warnings);
+    appendCategory('success', '✅', 'Успехи', report.success);
+
+    function appendCategory(kind, icon, label, items){
+      if(items.length === 0) return;
+      const group = el('div', 'category-group');
+      const header = el('div', 'category-header ' + kind);
+      header.appendChild(document.createTextNode(icon + ' ' + label + ' '));
+      header.appendChild(el('span', 'count', String(items.length)));
+      group.appendChild(header);
+
+      const cards = el('div', 'cards');
+      items.forEach((item, i) => {
+        const card = el('div', 'card ' + kind);
+        card.style.animationDelay = (i * 0.06) + 's';
+        card.tabIndex = 0;
+
+        const top = el('div', 'card-top');
+        top.appendChild(el('div', 'card-icon', icon));
+        top.appendChild(el('div', 'card-title', item.title));
+        top.appendChild(el('div', 'card-chevron', '▸'));
+        card.appendChild(top);
+
+        const detail = el('div', 'card-detail', item.detail);
+        card.appendChild(detail);
+
+        const toggle = () => card.classList.toggle('open');
+        card.addEventListener('click', toggle);
+        card.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(); } });
+
+        cards.appendChild(card);
+      });
+      group.appendChild(cards);
+      resultsPanel.appendChild(group);
+    }
+
+    // actions
+    const actions = el('div', 'report-actions');
+
+    const printBtn = el('button', 'btn-ghost');
+    printBtn.appendChild(el('span', null, '🖨'));
+    printBtn.appendChild(document.createTextNode(' Экспорт в PDF'));
+    printBtn.addEventListener('click', () => window.print());
+    actions.appendChild(printBtn);
+
+    const copyBtn = el('button', 'btn-ghost');
+    copyBtn.appendChild(el('span', null, '⧉'));
+    copyBtn.appendChild(document.createTextNode(' Копировать отчёт'));
+    copyBtn.addEventListener('click', () => copyReportToClipboard(m, report, copyBtn));
+    actions.appendChild(copyBtn);
+
+    resultsPanel.appendChild(actions);
+  }
+
+  function copyReportToClipboard(m, report, btn){
+    const lines = [];
+    lines.push('WebInspector — отчёт по ' + m.url);
+    lines.push('Название: ' + (m.title || '—'));
+    lines.push('');
+    lines.push('СТАТИСТИКА');
+    lines.push(`h1: ${m.h1} | h2: ${m.h2} | h3: ${m.h3} | изображений: ${m.images} | ссылок: ${m.links}`);
+    lines.push(`SSL: ${m.isHttps ? 'да' : 'нет'} | Адаптивность: ${m.hasViewport ? 'да' : 'нет'} | Загрузка: ~${m.loadSeconds}с`);
+    lines.push('');
+    [['ОШИБКИ', report.errors], ['ПРЕДУПРЕЖДЕНИЯ', report.warnings], ['УСПЕХИ', report.success]].forEach(([label, items]) => {
+      if(!items.length) return;
+      lines.push(label + ' (' + items.length + ')');
+      items.forEach((it, i) => lines.push(`${i+1}. ${it.title} — ${it.detail}`));
+      lines.push('');
+    });
+
+    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+      btn.classList.add('copied');
+      const original = btn.lastChild.textContent;
+      btn.lastChild.textContent = ' Скопировано!';
+      setTimeout(() => { btn.classList.remove('copied'); btn.lastChild.textContent = original; }, 1800);
+    }).catch(() => { showError('Не удалось скопировать отчёт в буфер обмена.'); });
+  }
+
+  /* ============ History (localStorage) ============ */
+  const HISTORY_KEY = 'webinspector_history_v1';
+
+  function getHistory(){
+    try{ return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+    catch(e){ return []; }
+  }
+
+  function saveHistoryEntry(url, m, report){
+    const history = getHistory();
+    const entry = {
+      url, timestamp: Date.now(),
+      errors: report.errors.length, warnings: report.warnings.length, success: report.success.length,
+      metrics: m, report: report
+    };
+    history.unshift(entry);
+    if(history.length > 25) history.length = 25;
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  }
+
+  function formatTime(ts){
+    const d = new Date(ts);
+    return d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderHistory(){
+    const history = getHistory();
+    historyList.innerHTML = '';
+    if(history.length === 0){
+      historyList.appendChild(el('div', 'history-empty', 'Пока пусто. Здесь будут появляться ваши проверки.'));
+      return;
+    }
+    history.forEach(entry => {
+      const item = el('div', 'history-item');
+      item.appendChild(el('div', 'h-url', entry.url.replace(/^https?:\/\//, '')));
+      const metaRow = el('div', 'h-meta');
+      metaRow.appendChild(el('div', 'h-time', formatTime(entry.timestamp)));
+      const badges = el('div', 'h-badges');
+      if(entry.errors) badges.appendChild(el('span', 'h-badge e', String(entry.errors)));
+      if(entry.warnings) badges.appendChild(el('span', 'h-badge w', String(entry.warnings)));
+      if(entry.success) badges.appendChild(el('span', 'h-badge s', String(entry.success)));
+      metaRow.appendChild(badges);
+      item.appendChild(metaRow);
+
+      item.addEventListener('click', () => {
+        hideError();
+        urlInput.value = entry.url;
+        renderReport(entry.metrics, entry.report);
+        window.scrollTo({ top: resultsPanel.offsetTop - 20, behavior: 'smooth' });
+      });
+      historyList.appendChild(item);
+    });
+  }
+
+  clearHistoryBtn.addEventListener('click', () => {
+    if(getHistory().length === 0) return;
+    if(confirm('Очистить всю историю проверок?')){
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+    }
+  });
+
+  renderHistory();
+})();
+</script>
+</body>
+</html>
